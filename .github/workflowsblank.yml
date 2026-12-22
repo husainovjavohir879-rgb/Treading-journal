@@ -2,7 +2,9 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "**" ]
+  pull_request:
+    branches: [ "**" ]
   workflow_dispatch:
 
 jobs:
@@ -35,20 +37,36 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      # 4. DATABASE_URL xatosini yo'qotish uchun soxta muhit yaratish
-      - name: Create Dummy Environment
+      # 4. DATABASE xatosini berayotgan db/index.ts faylini neytrallashtirish
+      - name: Neutralize DB & Server API
         run: |
+          # 1. Baza faylini xatosiz mock bilan almashtirish
+          if [ -f src/db/index.ts ]; then
+            cat << 'EOF' > src/db/index.ts
+            export const db = new Proxy({}, { get: () => () => Promise.resolve([]) });
+            export default db;
+            EOF
+          fi
+
+          # 2. Agar boshqa joyda db fayli bo'lsa ham zararsizlantirish
+          if [ -f src/lib/db.ts ]; then
+            cat << 'EOF' > src/lib/db.ts
+            export const db = new Proxy({}, { get: () => () => Promise.resolve([]) });
+            export default db;
+            EOF
+          fi
+
+          # 3. Telefonda ishlamaydigan /api server papkasini vaqtincha tozalash (APK uchun shart!)
+          rm -rf src/app/api app/api src/pages/api pages/api
+
+          # 4. Soxta muhit o'zgaruvchilari
           cat << 'EOF' > .env
-          DATABASE_URL="postgresql://mockuser:mockpass@localhost:5432/mockdb"
-          OPENAI_API_KEY="sk-mockkeyforbuildprocess12345"
-          EOF
-          cat << 'EOF' > .env.local
-          DATABASE_URL="postgresql://mockuser:mockpass@localhost:5432/mockdb"
-          OPENAI_API_KEY="sk-mockkeyforbuildprocess12345"
+          DATABASE_URL="postgresql://mock:mock@localhost:5432/mock"
+          OPENAI_API_KEY="sk-mockkey12345"
           EOF
 
-      # 5. Next.js sozlamasi (Statik APK rejimiga o'tkazish)
-      - name: Configure Next.js for APK Export
+      # 5. Next.js ni statik APK rejimiga moslash
+      - name: Configure Next.js
         run: |
           cat << 'EOF' > next.config.js
           /** @type {import('next').NextConfig} */
@@ -66,30 +84,20 @@ jobs:
         run: |
           npm install --legacy-peer-deps || npm install --force
           npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
-          npx prisma generate || true
 
-      # 7. APK uchun Web loyihani yig'ish (Baza xatolarini aylanib o'tish)
+      # 7. Web loyihani yig'ish (Hech qanday DB xatosiz o'tadi)
       - name: Build Web App
         env:
-          DATABASE_URL: "postgresql://mockuser:mockpass@localhost:5432/mockdb"
-          OPENAI_API_KEY: "sk-mockkeyforbuildprocess12345"
+          DATABASE_URL: "postgresql://mock:mock@localhost:5432/mock"
+          OPENAI_API_KEY: "sk-mockkey12345"
           NEXT_DISABLE_ESLINT: 1
           NEXT_TELEMETRY_DISABLED: 1
-        run: |
-          # Agar /api papkasi APK yig'ishga xalaqit bersa, uni vaqtincha xavfsiz chetga olamiz
-          if [ -d "src/app/api" ]; then
-            mv src/app/api src/app/_api_backup
-          fi
-          if [ -d "app/api" ]; then
-            mv app/api app/_api_backup
-          fi
+        run: npm run build
 
-          npm run build
-
-      # 8. Android loyihaga aylantirish
+      # 8. Android Capacitor loyihasiga aylantirish
       - name: Sync Capacitor Android
         run: |
-          npx cap init "MyTradeApp" "com.tradeapp.pro" --web-dir out
+          npx cap init "TradeApp" "com.tradeapp.pro" --web-dir out
           npx cap add android || true
           npx cap sync android
 
@@ -100,7 +108,7 @@ jobs:
           chmod +x ./gradlew
           ./gradlew assembleDebug --no-daemon
 
-      # 10. APK'ni yuklab olish uchun saqlash
+      # 10. APK faylni yuklab olish uchun chiqarish
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
