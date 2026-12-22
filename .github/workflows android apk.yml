@@ -16,10 +16,10 @@ jobs:
       # 1. ZIP fayl bo'lsa ochamiz
       - name: Check and Unzip
         run: |
-          if [ -f tradequest-gamified-trading-platform.zip ]; then
-            echo "tradequest-gamified-trading-platform.zip ochilmoqda..."
-            unzip -o tradequest-gamified-trading-platform.zip -d ./
-            rm tradequest-gamified-trading-platform.zip
+          if [ -f project.zip ]; then
+            echo "project.zip ochilmoqda..."
+            unzip -o project.zip -d ./
+            rm project.zip
           fi
 
       # 2. Node.js o'rnatish
@@ -35,54 +35,72 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      # 4. Next.js xatolarini majburiy o'chirish (Avtomatik sozlash)
+      # 4. DATABASE_URL xatosini yo'qotish uchun soxta muhit yaratish
+      - name: Create Dummy Environment
+        run: |
+          cat << 'EOF' > .env
+          DATABASE_URL="postgresql://mockuser:mockpass@localhost:5432/mockdb"
+          OPENAI_API_KEY="sk-mockkeyforbuildprocess12345"
+          EOF
+          cat << 'EOF' > .env.local
+          DATABASE_URL="postgresql://mockuser:mockpass@localhost:5432/mockdb"
+          OPENAI_API_KEY="sk-mockkeyforbuildprocess12345"
+          EOF
+
+      # 5. Next.js sozlamasi (Statik APK rejimiga o'tkazish)
       - name: Configure Next.js for APK Export
         run: |
           cat << 'EOF' > next.config.js
           /** @type {import('next').NextConfig} */
           const nextConfig = {
             output: 'export',
-            typescript: {
-              ignoreBuildErrors: true,
-            },
-            eslint: {
-              ignoreDuringBuilds: true,
-            },
-            images: {
-              unoptimized: true,
-            },
+            typescript: { ignoreBuildErrors: true },
+            eslint: { ignoreDuringBuilds: true },
+            images: { unoptimized: true },
           };
           module.exports = nextConfig;
           EOF
 
-      # 5. Paketlarni o'rnatish va Capacitor qo'shish
+      # 6. Paketlarni o'rnatish
       - name: Install Dependencies
         run: |
           npm install --legacy-peer-deps || npm install --force
           npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
+          npx prisma generate || true
 
-      # 6. Web loyihani yig'ish (TypeScript xatolariga qaramaydi)
+      # 7. APK uchun Web loyihani yig'ish (Baza xatolarini aylanib o'tish)
       - name: Build Web App
         env:
+          DATABASE_URL: "postgresql://mockuser:mockpass@localhost:5432/mockdb"
+          OPENAI_API_KEY: "sk-mockkeyforbuildprocess12345"
           NEXT_DISABLE_ESLINT: 1
           NEXT_TELEMETRY_DISABLED: 1
-        run: npm run build
+        run: |
+          # Agar /api papkasi APK yig'ishga xalaqit bersa, uni vaqtincha xavfsiz chetga olamiz
+          if [ -d "src/app/api" ]; then
+            mv src/app/api src/app/_api_backup
+          fi
+          if [ -d "app/api" ]; then
+            mv app/api app/_api_backup
+          fi
 
-      # 7. Android loyihaga aylantirish
+          npm run build
+
+      # 8. Android loyihaga aylantirish
       - name: Sync Capacitor Android
         run: |
           npx cap init "MyTradeApp" "com.tradeapp.pro" --web-dir out
           npx cap add android || true
           npx cap sync android
 
-      # 8. APK faylni yig'ish
+      # 9. APK faylni yig'ish
       - name: Build APK with Gradle
         run: |
           cd android
           chmod +x ./gradlew
           ./gradlew assembleDebug --no-daemon
 
-      # 9. APK'ni yuklab olish uchun Artifacts'ga chiqarish
+      # 10. APK'ni yuklab olish uchun saqlash
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
