@@ -16,10 +16,10 @@ jobs:
       # 1. ZIP fayl bo'lsa ochamiz
       - name: Check and Unzip
         run: |
-          if [ -f project.zip ]; then
-            echo "project.zip ochilmoqda..."
-            unzip -o project.zip -d ./
-            rm project.zip
+          if [ -f tradequest-gamified-trading-platform.zip ]; then
+            echo "tradequest-gamified-trading-platform.zip ochilmoqda..."
+            unzip -o tradequest-gamified-trading-platform.zip -d ./
+            rm tradequest-gamified-trading-platform.zip
           fi
 
       # 2. Node.js o'rnatish
