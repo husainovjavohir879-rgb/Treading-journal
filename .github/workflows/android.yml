@@ -15,16 +15,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 1. ZIP fayl bo'lsa ochamiz
-      - name: Check and Unzip
-        run: |
-          if [ -f project.zip ]; then
-            echo "project.zip ochilmoqda..."
-            unzip -o project.zip -d ./
-            rm project.zip
-          fi
-
-      # 2. Node.js o'rnatish
+      # 1. Node.js o'rnatish
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -37,7 +28,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      # 4. DATABASE xatosini berayotgan db/index.ts faylini neytrallashtirish
+      # 4. DATABASE va server API uchun APK buildini tayyorlash
       - name: Neutralize DB & Server API
         run: |
           # 1. Baza faylini xatosiz mock bilan almashtirish
@@ -65,27 +56,12 @@ jobs:
           OPENAI_API_KEY="sk-mockkey12345"
           EOF
 
-      # 5. Next.js ni statik APK rejimiga moslash
-      - name: Configure Next.js
-        run: |
-          cat << 'EOF' > next.config.js
-          /** @type {import('next').NextConfig} */
-          const nextConfig = {
-            output: 'export',
-            typescript: { ignoreBuildErrors: true },
-            eslint: { ignoreDuringBuilds: true },
-            images: { unoptimized: true },
-          };
-          module.exports = nextConfig;
-          EOF
-
-      # 6. Paketlarni o'rnatish
+      # 5. Paketlarni o'rnatish
       - name: Install Dependencies
         run: |
-          npm install --legacy-peer-deps || npm install --force
-          npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
+          npm ci --legacy-peer-deps
 
-      # 7. Web loyihani yig'ish (Hech qanday DB xatosiz o'tadi)
+      # 6. Web loyihani yig'ish
       - name: Build Web App
         env:
           DATABASE_URL: "postgresql://mock:mock@localhost:5432/mock"
@@ -94,21 +70,21 @@ jobs:
           NEXT_TELEMETRY_DISABLED: 1
         run: npm run build
 
-      # 8. Android Capacitor loyihasiga aylantirish
+      # 7. Android Capacitor loyihasiga aylantirish
       - name: Sync Capacitor Android
         run: |
           npx cap init "TradeApp" "com.tradeapp.pro" --web-dir out
           npx cap add android || true
           npx cap sync android
 
-      # 9. APK faylni yig'ish
+      # 8. APK faylni yig'ish
       - name: Build APK with Gradle
         run: |
           cd android
           chmod +x ./gradlew
           ./gradlew assembleDebug --no-daemon
 
-      # 10. APK faylni yuklab olish uchun chiqarish
+      # 9. APK faylni yuklab olish uchun chiqarish
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
